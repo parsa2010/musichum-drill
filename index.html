@@ -362,7 +362,7 @@ const WORKS = {
   orfeo:{full:false, names:["l orfeo","orfeo","orpheus"], hint:"Name the selection: the Toccata or \"Possente spirto\"."},
   dongio:{full:false, names:["don giovanni"], hint:"Name the selection: the Overture or \"Don Giovanni, a cenar teco\"."},
   boheme:{full:false, names:["la boheme","boheme"], hint:"Name the selection (the aria or scene)."},
-  ran:{full:true, names:["ran","ran opening","ran opening sequence","opening sequence ran","kurosawa ran"]},
+  ran:{full:true, names:["ran","ran opening","ran opening sequence","opening sequence ran","opening sequence","kurosawa ran"]},
 };
 const SECTION_LABEL = {aria:"the opening Aria", v30:"Variation 30", dacapo:"the Aria da capo"};
 const COMP = {
@@ -500,9 +500,14 @@ function applySet(){
 }
 
 /* ---------- Choosing the next piece ---------- */
-function weightOf(p){ const s=stats[p.id]||{a:0,c:0}; const acc=(s.c+1)/(s.a+2); return 0.6 + 3*(1-acc) + (s.a===0?1:0); }
+// Pieces split across several videos (Ran, Parts 1-2) count as ONE piece: shared stats, shared odds.
+const keyOf = p => p.work==="ran" ? "ran" : p.id;
+function groupStats(k){ return pool().filter(q=>keyOf(q)===k).reduce((t,q)=>{ const s=stats[q.id]; if(s){ t.a+=s.a; t.c+=s.c; } return t; },{a:0,c:0}); }
+function weightOf(p){ const k=keyOf(p), s=groupStats(k), n=pool().filter(q=>keyOf(q)===k).length;
+  const acc=(s.c+1)/(s.a+2); return (0.6 + 3*(1-acc) + (s.a===0?1:0)) / n; }
 function pickPractice(){
-  let ps=pool().filter(p=>p.id!==lastId);
+  const lastP=PIECES.find(q=>q.id===lastId);
+  let ps=pool().filter(p=>!lastP || keyOf(p)!==keyOf(lastP));
   const ready=ps.filter(p=>durations[p.vid]);
   if(ready.length>=4) ps=ready;               // while lengths are still being measured, prefer ready videos
   const ws=ps.map(weightOf), tot=ws.reduce((a,b)=>a+b,0); let r=Math.random()*tot;
@@ -705,10 +710,12 @@ function updateScore(){
   else $("examInfo").textContent="Half credit for a right composer or a right work. Practice repeats pieces you miss.";
 }
 function renderMastery(){
-  $("mastery").innerHTML = pool().map(p=>{
-    const s=stats[p.id]; let cls="none", txt="new";
+  const seen=new Set();
+  $("mastery").innerHTML = pool().filter(p=>{ const k=keyOf(p); if(seen.has(k)) return false; seen.add(k); return true; }).map(p=>{
+    const s=groupStats(keyOf(p)); let cls="none", txt="new";
+    const title = p.work==="ran" ? "Ran: opening sequence (Parts 1–2)" : p.title;
     if(s&&s.a){ const r=s.c/s.a; cls=r>=.8?"hi":r>=.5?"mid":"lo"; txt=`${Math.round(r*100)}% · ${s.a}`; }
-    return `<div class="m" title="${esc(COMP[p.comp].label)}: ${esc(p.title)}"><span>${esc(COMP[p.comp].label.split(",")[0])} · ${esc(p.title)}</span><span class="pill ${cls}">${txt}</span></div>`;
+    return `<div class="m" title="${esc(COMP[p.comp].label)}: ${esc(title)}"><span>${esc(COMP[p.comp].label.split(",")[0])} · ${esc(title)}</span><span class="pill ${cls}">${txt}</span></div>`;
   }).join("");
 }
 
